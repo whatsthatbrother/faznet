@@ -91,7 +91,7 @@ class NetTestActivity : AppCompatActivity() {
         val verdict = if (done) NetTest.verdict(conn ?: NetTest.Connection(NetTest.Link.NONE, null), ping, mbps) else null
         Box(
             Modifier.fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color(0xFF2A2A2E), 0.5f to Color(0xFF0E0E10), 1f to Color.Black))
+                .background(com.faznet.tv.ui.compose.ScreenBrush)
                 .padding(if (tv) PaddingValues(horizontal = 48.dp, vertical = 20.dp) else PaddingValues(12.dp)),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -99,7 +99,7 @@ class NetTestActivity : AppCompatActivity() {
                 // Header as in Settings: round back button, big title
                 Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                     FocusBox(onClick = { finish() }, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(50),
-                        color = Fz.surface2, focusedColor = Fz.focusLight, focusedBrush = null, outline = false,
+                        color = Fz.glass2, focusedColor = Fz.focusLight, focusedBrush = null, outline = false,
                         focusScale = 1.1f) { focused ->
                         Icon(painterResource(R.drawable.ic_back), null, tint = if (focused) Fz.onLight else Fz.text,
                             modifier = Modifier.align(Alignment.Center).size(22.dp))
@@ -118,7 +118,7 @@ class NetTestActivity : AppCompatActivity() {
                     NetTest.Verdict.OFFLINE -> Triple(Red, getString(R.string.net_offline), getString(R.string.net_offline_text))
                 }
                 Column(
-                    Modifier.fillMaxWidth().background(Fz.surface, RoundedCornerShape(22.dp)).padding(horizontal = 24.dp, vertical = 22.dp)
+                    Modifier.fillMaxWidth().background(Fz.glass, RoundedCornerShape(22.dp)).padding(horizontal = 24.dp, vertical = 22.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
@@ -156,7 +156,7 @@ class NetTestActivity : AppCompatActivity() {
                     letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp),
                 )
                 val c = conn
-                Column(Modifier.fillMaxWidth().background(Fz.surface, RoundedCornerShape(14.dp))) {
+                Column(Modifier.fillMaxWidth().background(Fz.glass, RoundedCornerShape(14.dp))) {
                     Metric(getString(R.string.net_connection), when (c?.link) {
                         NetTest.Link.WIFI -> "Wi-Fi" + (c.signalPct?.let { " · ${getString(R.string.net_signal)} $it%" } ?: "")
                         NetTest.Link.ETHERNET -> getString(R.string.net_cable)
@@ -208,7 +208,7 @@ class NetTestActivity : AppCompatActivity() {
     /** A hairline between two rows of a grouped list, from where the text starts (iOS). */
     @Composable
     private fun Divider() {
-        Box(Modifier.fillMaxWidth().padding(start = 20.dp).height(1.dp).background(Fz.line))
+        Box(Modifier.fillMaxWidth().padding(start = 20.dp).height(1.dp).background(Fz.glassEdge))
     }
 
     private companion object {

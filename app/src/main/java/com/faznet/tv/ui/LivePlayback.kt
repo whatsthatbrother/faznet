@@ -26,6 +26,7 @@ import com.faznet.tv.data.ProblemLog
 import com.faznet.tv.data.Repository
 import com.faznet.tv.data.safeMessage
 import com.faznet.tv.player.ExoWatch
+import com.faznet.tv.player.HlsGuess
 import com.faznet.tv.player.OpeningErrorPolicy
 import com.faznet.tv.player.PlayerFactory
 import com.faznet.tv.player.ProblemOutcome
@@ -82,7 +83,7 @@ internal class LivePlayback(
     var player: ExoPlayer? = null
         private set
 
-    private var forceHls = false
+    private val hls = HlsGuess()
     private var retries = 0
 
     private val exoWatch = ExoWatch(com.faznet.tv.BuildConfig.PLAYER_TRACE_WATCH)
@@ -225,6 +226,8 @@ internal class LivePlayback(
                         if (openReadyAt == 0L) openReadyAt = Perf.now()
                         ui.errorShown = false
                         retries = 0
+                        // Only a guess that really plays is kept for the next openings.
+                        if (hls.ready()) channel?.let { StreamProbe.remember(it.url, StreamType.HLS) }
                         handler.removeCallbacks(stallWatchdog)
                         refusals.reset()
                         opening = false
@@ -366,7 +369,7 @@ internal class LivePlayback(
         p.stop()
         p.clearMediaItems()
         probeJob = activity.lifecycleScope.launch {
-            val type = if (forceHls) StreamType.HLS else StreamProbe.detect(ch.url, ua, ch.referrer)
+            val type = if (hls.forced) StreamType.HLS else StreamProbe.detect(ch.url, ua, ch.referrer)
             if (token != playToken || player !== p) return@launch
             p.setMediaSource(PlayerFactory.mediaSource(activity, ch, ua, type, openingErrors))
             openPreparedAt = Perf.now()
@@ -527,13 +530,13 @@ internal class LivePlayback(
         handler.removeCallbacks(stallWatchdog)
         when (error.errorCode) {
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> if (!forceHls) {
-                // Extension-less URLs are often HLS: retry as HLS once and remember it
-                forceHls = true
-                channel?.let { StreamProbe.remember(it.url, StreamType.HLS) }
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> if (hls.tryHls()) {
+                // Extension-less URLs are often HLS: retry as HLS once
                 startCurrent()
                 return
             }
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> hls.failed()
             PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                 p.seekToDefaultPosition()
                 p.prepare()
@@ -577,11 +580,14 @@ internal class LivePlayback(
             startCurrent()
             return
         }
-        val transient = error.errorCode in 1000..2999 || error.errorCode in 4000..4999
+        // 3000s: what came was not video (an empty answer or an error page while the server has trouble), which
+        // passes like a network error does.
+        val transient = error.errorCode in 1000..4999
         if (transient && retries < MAX_RETRIES) {
             retries++
             lastLoadError = loadErrorKind(error)
-            problem("network error")
+            val badAnswer = error.errorCode in 3000..3999
+            problem(if (badAnswer) "bad answer from server (${error.errorCodeName})" else "network error")
             showReconnecting()
             handler.removeCallbacks(retry)
             handler.postDelayed(retry, (1500L * retries).coerceAtMost(6000L))
@@ -605,7 +611,7 @@ internal class LivePlayback(
         openAt = Perf.now()
         openCount = 0
         channel = ch
-        forceHls = false
+        hls.reset()
         retries = 0
         refusals.reset()
         lastLoadError = ""

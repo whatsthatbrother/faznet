@@ -124,7 +124,7 @@ class DeviceActivity : AppCompatActivity() {
             }
             Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.widthIn(min = 0.dp, max = 640.dp).background(Fz.surface, RoundedCornerShape(24.dp))
+                    Modifier.widthIn(min = 0.dp, max = 640.dp).background(Fz.glass, RoundedCornerShape(24.dp))
                         .padding(horizontal = 40.dp, vertical = 34.dp),
                 ) {
                     Label(stringResource(R.string.device_mac))

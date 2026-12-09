@@ -282,8 +282,8 @@ class LibraryActivity : AppCompatActivity() {
                 onFocus = { focused = it },
                 modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
                 shape = RoundedCornerShape(12.dp),
-                color = Fz.surface,
-                focusedColor = Fz.surface,
+                color = Fz.glass,
+                focusedColor = Fz.glass,
                 focusedBrush = null,
                 outline = false,
                 // Grown more, it covered the title under it.

@@ -206,7 +206,7 @@ class SeriesActivity : AppCompatActivity() {
             failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 FocusBox(
                     onClick = ::load, modifier = Modifier.focusRequester(firstEpisode), shape = RoundedCornerShape(14.dp),
-                    color = Fz.surface, focusedColor = Fz.focusLight, focusedBrush = null, outline = false, focusScale = 1.04f,
+                    color = Fz.glass, focusedColor = Fz.focusLight, focusedBrush = null, outline = false, focusScale = 1.04f,
                 ) { focused ->
                     Text(stringResource(R.string.err_library), color = if (focused) Fz.onLight else Fz.text, fontSize = 16.sp,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
@@ -262,7 +262,7 @@ class SeriesActivity : AppCompatActivity() {
             onClick = onClick,
             modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier),
-            shape = RoundedCornerShape(14.dp), color = Fz.surface, focusedColor = Fz.focusLight,
+            shape = RoundedCornerShape(14.dp), color = Fz.glass, focusedColor = Fz.focusLight,
             focusedBrush = null, outline = false, focusScale = 1.02f,
         ) { focused ->
             val main = if (focused) Fz.onLight else Fz.text

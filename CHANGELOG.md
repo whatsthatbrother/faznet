@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.0.10
+
+### Improved
+- A new frosted-glass look on every screen: the start screen, live TV, movies, series, the TV guide, playlists, settings and the device screen.
+- The movie and series player has glass controls: a floating rounded control bar and rounded focus on its buttons.
+
+### Fixed
+- Live TV: channels whose stream could not be read now get a second try as HLS, and bad answers from the server are retried instead of stopping the channel.
+- The screensaver no longer starts over a channel or a movie that is playing.
+
 ## 5.0.9
 
 ### Fixed

@@ -142,14 +142,14 @@ class SettingsActivity : AppCompatActivity() {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color(0xFF2A2A2E), 0.5f to Color(0xFF0E0E10), 1f to Color.Black))
+                .background(com.faznet.tv.ui.compose.ScreenBrush)
                 .padding(if (tv) PaddingValues(horizontal = 48.dp, vertical = 20.dp) else PaddingValues(8.dp)),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                     FocusBox(onClick = { finish() }, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(50),
-                        color = Fz.surface2, focusedColor = Fz.focusLight, focusedBrush = null, outline = false,
+                        color = Fz.glass2, focusedColor = Fz.focusLight, focusedBrush = null, outline = false,
                         focusScale = 1.1f) { focused ->
                         Icon(painterResource(R.drawable.ic_back), null, tint = if (focused) Fz.onLight else Fz.text,
                             modifier = Modifier.align(Alignment.Center).size(22.dp))
@@ -193,7 +193,7 @@ class SettingsActivity : AppCompatActivity() {
             modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier),
             shape = RowShape,
-            color = Fz.surface,
+            color = Fz.glass,
             focusedColor = Fz.focusLight,
             focusedBrush = null,
             outline = false,
@@ -220,7 +220,7 @@ class SettingsActivity : AppCompatActivity() {
         @Suppress("UNUSED_VARIABLE") val r = refresh.intValue
         FocusBox(
             onClick = item.run, modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp), shape = RowShape,
-            color = Fz.surface, focusedColor = Fz.focusLight, focusedBrush = null, outline = false, focusScale = 1.02f,
+            color = Fz.glass, focusedColor = Fz.focusLight, focusedBrush = null, outline = true, focusScale = 1.02f,
         ) { focused ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(item.icon), null, tint = if (focused) Fz.accent else Fz.dim, modifier = Modifier.size(22.dp))

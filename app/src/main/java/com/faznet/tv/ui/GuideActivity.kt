@@ -296,8 +296,8 @@ class GuideActivity : AppCompatActivity() {
         FocusBox(
             onClick = onClick, onFocus = { focused = it }, selected = live,
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).alpha(if (dimmed && !focused) 0.5f else 1f),
-            shape = RoundedCornerShape(14.dp), color = Fz.surface, focusedColor = Fz.focusLight,
-            selectedColor = Fz.surface2, focusedBrush = null, outline = false, focusScale = 1.02f,
+            shape = RoundedCornerShape(14.dp), color = Fz.glass, focusedColor = Fz.focusLight,
+            selectedColor = Fz.glass2, focusedBrush = null, outline = false, focusScale = 1.02f,
         ) { f ->
             val main = if (f) Fz.onLight else Fz.text
             val dim = if (f) Fz.onLight.copy(alpha = 0.6f) else Fz.dim

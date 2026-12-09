@@ -132,6 +132,8 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A window flag, not only the view's: the Mi Stick's screensaver started over a playing channel with the view flag alone.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Phones: upright, whichever way the phone is held; sideways only with the full screen button.
         if (!isTv()) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         repo = Repository.get(this)

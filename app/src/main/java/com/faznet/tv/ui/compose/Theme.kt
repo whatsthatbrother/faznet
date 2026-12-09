@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,6 +79,13 @@ object Fz {
     /** tvOS: a focused button or row turns white, its text black. */
     val focusLight = Color(0xFFF2F2F7)
     val onLight = Color(0xFF1C1C1E)
+
+    // Glass (iOS 27 style): translucent frosted panels over a deep blue-violet backdrop, with a lit top edge.
+    val glass = Color(0x24FFFFFF)
+    val glass2 = Color(0x33FFFFFF)
+    val glassEdge = Color(0x40FFFFFF)
+    /** Dark glass for panels over video, where the picture must not wash the text out. */
+    val glassPanel = Color(0xD9161B2B)
 
     /** The focused item: one calm grey, no colour gradient (Apple style). */
     val focusBrush: Brush = androidx.compose.ui.graphics.SolidColor(focus)
@@ -166,6 +174,9 @@ fun FocusBox(
         contentAlignment = Alignment.CenterStart,
     ) { content(focused) }
 }
+
+/** Resting glass edge: bright at the top, fading down, like light catching a pane. */
+private val LitEdge: Brush = Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x14FFFFFF)))
 
 private val FocusSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 900f) // light, like iOS / tvOS
 
@@ -300,11 +311,11 @@ private class FocusLookNode(
 
         val frame = if (focused) 2.dp.toPx() else if (outline) 1.dp.toPx() else 0f
         if (frame > 0f) {
-            val frameColor = if (focused) Color.White else Fz.line
+            val frameColor = if (focused) Color.White else Fz.glassEdge
             if (uniform) {
                 val half = frame / 2
                 drawRoundRect(
-                    frameColor,
+                    if (focused) SolidColor(frameColor) else LitEdge,
                     topLeft = Offset(half, half),
                     size = Size(size.width - frame, size.height - frame),
                     cornerRadius = CornerRadius((radius!!.x - half).coerceAtLeast(0f), (radius.y - half).coerceAtLeast(0f)),
@@ -317,11 +328,14 @@ private class FocusLookNode(
 
 /** Round icon button of the top bar. */
 @Composable
-fun IconAction(icon: Int, label: String, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 46.dp) {
+fun IconAction(
+    icon: Int, label: String, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 46.dp,
+    color: Color = Fz.surface2, outline: Boolean = false,
+) {
     FocusBox(
         onClick = onClick, onLongClick = onLongClick, modifier = Modifier.padding(horizontal = 3.dp).size(size),
-        shape = RoundedCornerShape(50), color = Fz.surface2, focusedColor = Fz.focusLight, focusedBrush = null,
-        outline = false, focusScale = 1.12f,
+        shape = RoundedCornerShape(50), color = color, focusedColor = Fz.focusLight, focusedBrush = null,
+        outline = outline, focusScale = 1.12f,
     ) { focused ->
         Icon(
             painterResource(icon), contentDescription = label, tint = if (focused) Fz.onLight else Fz.text,
@@ -329,6 +343,11 @@ fun IconAction(icon: Int, label: String, onClick: () -> Unit, onLongClick: (() -
         )
     }
 }
+
+/** [IconAction] in frosted glass, for every screen except the start screen. */
+@Composable
+fun GlassIconAction(icon: Int, label: String, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 46.dp) =
+    IconAction(icon, label, onClick, onLongClick, size, color = Fz.glass2, outline = true)
 
 /**
  * TV "pivot" scrolling (as on tvOS / Google TV): the focused row stays about a third from the top and the

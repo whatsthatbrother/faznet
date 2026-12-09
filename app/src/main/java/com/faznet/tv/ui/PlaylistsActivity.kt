@@ -60,7 +60,7 @@ import com.faznet.tv.ui.compose.FaznetTheme
 import com.faznet.tv.ui.compose.FocusBox
 import com.faznet.tv.ui.compose.FormField
 import com.faznet.tv.ui.compose.Fz
-import com.faznet.tv.ui.compose.IconAction
+import com.faznet.tv.ui.compose.GlassIconAction
 import com.faznet.tv.ui.compose.PillButton
 import com.faznet.tv.ui.compose.ScreenTitle
 import com.faznet.tv.ui.compose.SideItem
@@ -243,7 +243,7 @@ class PlaylistsActivity : AppCompatActivity() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlaylistRow(p, p.id == active, Modifier.weight(1f).then(if (i == at) Modifier.focusRequester(focusMe) else Modifier))
                     Spacer(Modifier.width(12.dp))
-                    IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { confirmDelete(p) })
+                    GlassIconAction(R.drawable.ic_delete, stringResource(R.string.delete), { confirmDelete(p) })
                 }
             }
         }
@@ -264,7 +264,7 @@ class PlaylistsActivity : AppCompatActivity() {
         FocusBox(
             onClick = { repo.activeId = p.id; finish() },
             modifier = modifier.heightIn(min = 72.dp),
-            shape = RoundedCornerShape(14.dp), color = Fz.surface, focusedColor = Fz.focusLight,
+            shape = RoundedCornerShape(14.dp), color = Fz.glass, focusedColor = Fz.focusLight,
             focusedBrush = null, outline = false, focusScale = 1.02f,
         ) { focused ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

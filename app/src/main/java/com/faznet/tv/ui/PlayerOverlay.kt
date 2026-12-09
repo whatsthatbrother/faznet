@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.faznet.tv.R
 import com.faznet.tv.ui.compose.ChannelRow
 import com.faznet.tv.ui.compose.Fz
-import com.faznet.tv.ui.compose.IconAction
+import com.faznet.tv.ui.compose.GlassIconAction
 import com.faznet.tv.ui.compose.PagedChannels
 import com.faznet.tv.ui.compose.channelLogo
 import kotlinx.coroutines.delay
@@ -179,7 +179,7 @@ internal fun PlayerOverlay(
 /** A dark rounded panel over the picture. */
 @Composable
 private fun Panel(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.background(Color(0xEB2C2C2E), RoundedCornerShape(18.dp)), content = content)
+    Box(modifier.background(Fz.glassPanel, RoundedCornerShape(18.dp)), content = content)
 }
 
 @Composable
@@ -196,19 +196,19 @@ private fun OptionsBar(state: PlayerOverlayState, actions: PlayerOverlayActions,
         // A phone held upright is narrower than the buttons: they scroll sideways, the title gives way.
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (state.fullscreenButton) {
-                IconAction(if (state.fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
+                GlassIconAction(if (state.fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
                     stringResource(R.string.fullscreen), actions::fullscreen)
             }
             Box(Modifier.focusRequester(first)) {
-                IconAction(R.drawable.ic_list, stringResource(R.string.channel_list), actions::openList)
+                GlassIconAction(R.drawable.ic_list, stringResource(R.string.channel_list), actions::openList)
             }
-            IconAction(if (state.favorite) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(R.string.favorite),
+            GlassIconAction(if (state.favorite) R.drawable.ic_star else R.drawable.ic_star_border, stringResource(R.string.favorite),
                 actions::favorite)
-            IconAction(R.drawable.ic_aspect, stringResource(R.string.aspect), actions::aspect)
-            IconAction(R.drawable.ic_tracks, stringResource(R.string.tracks), actions::tracks)
-            IconAction(R.drawable.ic_sleep, stringResource(R.string.sleep_timer), actions::sleep)
-            IconAction(R.drawable.ic_playlist, stringResource(R.string.playlists_switch), actions::playlists)
-            IconAction(R.drawable.ic_stats, stringResource(R.string.stats), actions::stats)
+            GlassIconAction(R.drawable.ic_aspect, stringResource(R.string.aspect), actions::aspect)
+            GlassIconAction(R.drawable.ic_tracks, stringResource(R.string.tracks), actions::tracks)
+            GlassIconAction(R.drawable.ic_sleep, stringResource(R.string.sleep_timer), actions::sleep)
+            GlassIconAction(R.drawable.ic_playlist, stringResource(R.string.playlists_switch), actions::playlists)
+            GlassIconAction(R.drawable.ic_stats, stringResource(R.string.stats), actions::stats)
         }
     }
     LaunchedEffect(Unit) { delay(30); runCatching { first.requestFocus() } }
@@ -219,7 +219,7 @@ private fun InfoBar(state: PlayerOverlayState, sizes: Sizes, modifier: Modifier)
     val tvIcon = painterResource(R.drawable.ic_tv)
     Row(
         modifier.padding(sizes.pad).fillMaxWidth()
-            .background(Color(0xE61C1C1E), RoundedCornerShape(24.dp))
+            .background(Fz.glassPanel, RoundedCornerShape(24.dp))
             .padding(start = 24.dp, end = 28.dp, top = 18.dp, bottom = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -264,16 +264,16 @@ private fun ChannelList(state: PlayerOverlayState, actions: PlayerOverlayActions
     val tvIcon = painterResource(R.drawable.ic_tv)
     Column(
         Modifier.padding(20.dp).width(state.listWidth).fillMaxHeight()
-            .background(Color(0xEB1C1C1E), RoundedCornerShape(28.dp))
+            .background(Fz.glassPanel, RoundedCornerShape(28.dp))
             // Taps on the panel must not reach the picture behind it.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(start = if (tv) 18.dp else 14.dp, end = 14.dp, top = if (tv) 20.dp else 18.dp, bottom = if (tv) 16.dp else 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_chevron_left, stringResource(R.string.prev_group), actions::prevGroup, size = 36.dp)
+            GlassIconAction(R.drawable.ic_chevron_left, stringResource(R.string.prev_group), actions::prevGroup, size = 36.dp)
             Text(state.listTitle, color = Color.White, fontSize = sizes.listTitle, fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconAction(R.drawable.ic_chevron_right, stringResource(R.string.next_group), actions::nextGroup, size = 36.dp)
+            GlassIconAction(R.drawable.ic_chevron_right, stringResource(R.string.next_group), actions::nextGroup, size = 36.dp)
         }
         Text(state.listCount, color = Fz.dim, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp))
@@ -310,7 +310,7 @@ private fun ChannelList(state: PlayerOverlayState, actions: PlayerOverlayActions
         } else Spacer(Modifier.weight(1f))
         state.listEpg?.let {
             Text(it, color = Color(0xE6FFFFFF), fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().background(Color(0xEB2C2C2E), RoundedCornerShape(18.dp))
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().background(Fz.glassPanel, RoundedCornerShape(18.dp))
                     .padding(12.dp))
         }
     }

@@ -2,6 +2,7 @@ package com.faznet.tv.ui.compose
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,7 +140,7 @@ fun HomeScreen(state: HomeState, pages: Flow<PagingData<Channel>>, actions: Home
 @Composable
 private fun HomeContent(state: HomeState, pages: Flow<PagingData<Channel>>, actions: HomeActions, wide: Boolean, tv: Boolean) {
     // tvOS: a soft graphite light from the top fading into black.
-    val background = remember { Brush.verticalGradient(0f to Color(0xFF2A2A2E), 0.45f to Color(0xFF0E0E10), 1f to Color.Black) }
+    val background = ScreenBrush
     val lastRepeat = remember { LongArray(1) }
     Column(
         Modifier
@@ -225,7 +226,7 @@ private fun TopBar(state: HomeState, actions: HomeActions, wide: Boolean) {
 @Composable
 private fun TabBar(state: HomeState, actions: HomeActions, modifier: Modifier) {
     Row(
-        modifier.background(Color(0x1FFFFFFF), RoundedCornerShape(26.dp)).padding(5.dp),
+        modifier.background(Fz.glass, RoundedCornerShape(26.dp)).border(1.dp, Fz.glassEdge, RoundedCornerShape(26.dp)).padding(5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -280,7 +281,7 @@ private fun LightPill(text: String, icon: Int, dim: Boolean, onClick: () -> Unit
         onClick = onClick,
         modifier = modifier.height(40.dp),
         shape = RoundedCornerShape(20.dp),
-        color = Fz.surface2,
+        color = Fz.glass2,
         focusedColor = Fz.focusLight,
         focusedBrush = null,
         outline = false,
@@ -298,13 +299,13 @@ private fun LightPill(text: String, icon: Int, dim: Boolean, onClick: () -> Unit
 private fun TopIcons(state: HomeState, actions: HomeActions, modifier: Modifier, sections: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (sections && state.xtream) {
-            IconAction(R.drawable.ic_guide, stringResource(R.string.guide), actions::guide)
-            if (state.hasMovies) IconAction(R.drawable.ic_movie, stringResource(R.string.movies), actions::movies)
-            if (state.hasSeries) IconAction(R.drawable.ic_series, stringResource(R.string.series), actions::series)
+            GlassIconAction(R.drawable.ic_guide, stringResource(R.string.guide), actions::guide)
+            if (state.hasMovies) GlassIconAction(R.drawable.ic_movie, stringResource(R.string.movies), actions::movies)
+            if (state.hasSeries) GlassIconAction(R.drawable.ic_series, stringResource(R.string.series), actions::series)
         }
-        IconAction(R.drawable.ic_device, stringResource(R.string.device_title), actions::device)
-        IconAction(R.drawable.ic_refresh, stringResource(R.string.refresh), actions::refresh, onLongClick = { actions.debugPlaylist() })
-        IconAction(R.drawable.ic_settings, stringResource(R.string.settings), actions::settings)
+        GlassIconAction(R.drawable.ic_device, stringResource(R.string.device_title), actions::device)
+        GlassIconAction(R.drawable.ic_refresh, stringResource(R.string.refresh), actions::refresh, onLongClick = { actions.debugPlaylist() })
+        GlassIconAction(R.drawable.ic_settings, stringResource(R.string.settings), actions::settings)
     }
 }
 
@@ -379,7 +380,7 @@ private fun GroupChip(g: GroupItem, state: HomeState, actions: HomeActions, vert
         // tvOS sidebar: plain text rows; the open group sits on a faint grey, the focused row turns white with black text.
         modifier = (if (vertical) Modifier.fillMaxWidth().height(44.dp) else Modifier.height(36.dp)).focusRequester(requester),
         shape = RoundedCornerShape(if (vertical) 12.dp else 18.dp),
-        color = if (vertical) Color.Transparent else Fz.surface2,
+        color = if (vertical) Color.Transparent else Fz.glass2,
         focusedColor = Fz.focusLight,
         selectedColor = Fz.selected,
         focusedBrush = null,
@@ -487,11 +488,11 @@ private fun TileCard(
         onLongClick = { ch?.let(actions::toggleFavorite) },
         modifier = Modifier.fillMaxWidth().height(116.dp).focusRequester(requester),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1C1C1E),
-        focusedColor = Color(0xFF3A3A3C),
+        color = Fz.glass,
+        focusedColor = Color(0x66FFFFFF),
         focusedBrush = null,
         focusScale = 1.1f,
-        outline = false,
+        outline = true,
     ) { focused ->
         // The fewest layouts that give this picture: every tile on screen is composed when a group opens.
         Box(
@@ -537,7 +538,7 @@ fun WideButton(text: String, primary: Boolean, onClick: () -> Unit, modifier: Mo
         onClick = onClick,
         modifier = modifier.padding(top = 8.dp).height(46.dp).widthIn(min = 220.dp),
         shape = RoundedCornerShape(23.dp),
-        color = if (primary) Fz.accent else Fz.surface2,
+        color = if (primary) Fz.accent else Fz.glass2,
         // Buttons turn white under the remote (tvOS)
         focusedColor = Fz.focusLight,
         focusedBrush = null,

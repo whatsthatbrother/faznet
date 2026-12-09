@@ -43,12 +43,13 @@ import androidx.compose.ui.unit.sp
 import com.faznet.tv.R
 import kotlinx.coroutines.delay
 
-/** tvOS: a soft graphite light from the top fading into black (the background of every screen). */
-val ScreenBrush: Brush = Brush.verticalGradient(0f to Color(0xFF2A2A2E), 0.45f to Color(0xFF0E0E10), 1f to Color.Black)
+/** Glass: a deep blue-violet light (so the frosted panels show) fading into near-black. Start screen keeps its own graphite.
+ * (was: tvOS soft graphite light from the top fading into black (the background of every screen). */
+val ScreenBrush: Brush = Brush.verticalGradient(0f to Color(0xFF263556), 0.4f to Color(0xFF141A30), 1f to Color(0xFF05060C))
 
 /** The round back button at the top left of a screen. */
 @Composable
-fun BackButton(onClick: () -> Unit) = IconAction(R.drawable.ic_back, stringResource(R.string.back), onClick)
+fun BackButton(onClick: () -> Unit) = GlassIconAction(R.drawable.ic_back, stringResource(R.string.back), onClick)
 
 /** A screen's title next to its back button. */
 @Composable
@@ -72,7 +73,7 @@ fun RetryBox(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier, t
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         FocusBox(
             onClick = onRetry, modifier = Modifier.focusRequester(requester), shape = RoundedCornerShape(14.dp),
-            color = Fz.surface, focusedColor = Fz.focusLight, focusedBrush = null, outline = false, focusScale = 1.04f,
+            color = Fz.glass, focusedColor = Fz.focusLight, focusedBrush = null, outline = false, focusScale = 1.04f,
         ) { focused ->
             Text(text, color = if (focused) Fz.onLight else Fz.text, fontSize = 16.sp,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
@@ -148,8 +149,8 @@ private fun EditBox(
         onClick = { if (!editing) { hadFocus[0] = false; editing = true } },
         modifier = modifier.focusRequester(box),
         shape = shape,
-        color = Fz.surface2,
-        focusedColor = if (editing) Fz.surface2 else Fz.focusLight,
+        color = Fz.glass2,
+        focusedColor = if (editing) Fz.glass2 else Fz.focusLight,
         focusedBrush = null,
         outline = false,
         focusScale = if (editing) 1f else scale,
@@ -214,7 +215,7 @@ fun SideItem(
         selected = selected,
         modifier = (if (vertical) modifier.fillMaxWidth().height(44.dp) else modifier.height(36.dp)),
         shape = RoundedCornerShape(if (vertical) 12.dp else 18.dp),
-        color = if (vertical) Color.Transparent else Fz.surface2,
+        color = if (vertical) Color.Transparent else Fz.glass2,
         focusedColor = Fz.focusLight,
         selectedColor = Fz.selected,
         focusedBrush = null,
@@ -253,7 +254,7 @@ fun PillButton(
 ) {
     FocusBox(
         onClick = onClick, onLongClick = onLongClick, modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(25.dp), color = if (primary) Fz.accent else Fz.surface2, focusedColor = Fz.focusLight,
+        shape = RoundedCornerShape(25.dp), color = if (primary) Fz.accent else Fz.glass2, focusedColor = Fz.focusLight,
         focusedBrush = null, outline = false, focusScale = 1.06f,
     ) { focused ->
         Text(text, color = if (focused) Fz.onLight else Fz.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,

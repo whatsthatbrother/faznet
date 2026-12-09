@@ -139,7 +139,7 @@ private fun StartScreen(
     device: () -> Unit,
     settings: () -> Unit,
 ) {
-    val background = remember { Brush.verticalGradient(0f to Color(0xFF2A2A2E), 0.5f to Color(0xFF0E0E10), 1f to Color.Black) }
+    val background = com.faznet.tv.ui.compose.ScreenBrush
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
 
@@ -153,8 +153,8 @@ private fun StartScreen(
                 Text("Faznet", color = Fz.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 if (!narrow) Clock()
-                IconAction(R.drawable.ic_device, stringResource(R.string.device_title), device)
-                IconAction(R.drawable.ic_settings, stringResource(R.string.settings), settings)
+                com.faznet.tv.ui.compose.GlassIconAction(R.drawable.ic_device, stringResource(R.string.device_title), device)
+                com.faznet.tv.ui.compose.GlassIconAction(R.drawable.ic_settings, stringResource(R.string.settings), settings)
             }
 
             // Only the three cards, in the middle (no title above them, no playlist pill below: Diar, 2026-11-09).
@@ -191,10 +191,10 @@ private fun HubCard(icon: Int, title: String, narrow: Boolean, enabled: Boolean,
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF1C1C1E),
+        color = Fz.glass,
         focusedColor = Fz.focusLight,
         focusedBrush = null,
-        outline = false,
+        outline = true,
         focusScale = 1.07f,
     ) { focused ->
         val main = when { focused -> Fz.onLight; enabled -> Fz.text; else -> Fz.text.copy(alpha = 0.35f) }

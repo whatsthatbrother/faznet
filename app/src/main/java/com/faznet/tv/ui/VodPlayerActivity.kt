@@ -43,6 +43,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.faznet.tv.player.TrackDialog
+import com.faznet.tv.ui.compose.Fz
 import com.faznet.tv.R
 import com.faznet.tv.data.Channel
 import com.faznet.tv.data.Repository
@@ -82,6 +83,8 @@ class VodPlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A window flag, not only the view's: the Mi Stick's screensaver started over a playing channel with the view flag alone.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!isTv()) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         repo = Repository.get(this)
         val from = savedInstanceState ?: intent.extras
@@ -95,6 +98,7 @@ class VodPlayerActivity : AppCompatActivity() {
         }
         playerView.resizeMode = ASPECT_MODES[repo.vodAspectMode.coerceIn(0, ASPECT_MODES.size - 1)]
         addAspectButton()
+        glassControls()
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
             controlsShown = v == android.view.View.VISIBLE
         })
@@ -119,7 +123,48 @@ class VodPlayerActivity : AppCompatActivity() {
             }
             error?.let {
                 Text(it, color = Color.White, fontSize = 15.sp, modifier = Modifier.align(Alignment.Center)
-                    .background(Color(0xEB2C2C2E), RoundedCornerShape(18.dp)).padding(16.dp))
+                    .background(Fz.glassPanel, RoundedCornerShape(18.dp)).padding(16.dp))
+            }
+        }
+    }
+
+    /**
+     * Glass look for Media3's own controls: the bottom bar floats as a rounded frosted pane with a lit edge, the dim
+     * layer fades from the bottom, the progress bar is white. Only looks change: ids, keys and behaviour stay Media3's.
+     */
+    private fun glassControls() {
+        val d = resources.displayMetrics.density
+        fun v(id: Int) = playerView.findViewById<android.view.View>(id)
+        v(androidx.media3.ui.R.id.exo_controls_background)?.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xCC05060C.toInt(), 0x00000000)
+        )
+        v(androidx.media3.ui.R.id.exo_bottom_bar)?.let { bar ->
+            bar.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 26 * d
+                setColor(0xA6161B2B.toInt())
+                setStroke((1 * d).toInt().coerceAtLeast(1), 0x40FFFFFF)
+            }
+            (bar.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+                it.leftMargin = (28 * d).toInt(); it.rightMargin = (28 * d).toInt(); it.bottomMargin = (10 * d).toInt()
+                bar.layoutParams = it
+            }
+        }
+        // Focused button of the bar: a rounded frosted pill instead of Media3's square highlight.
+        (v(androidx.media3.ui.R.id.exo_basic_controls) as? android.view.ViewGroup)?.let { row ->
+            for (i in 0 until row.childCount) row.getChildAt(i).background = android.graphics.drawable.StateListDrawable().apply {
+                val pill = { c: Int -> android.graphics.drawable.GradientDrawable().apply { cornerRadius = 22 * d; setColor(c) } }
+                addState(intArrayOf(android.R.attr.state_focused), pill(0x66FFFFFF))
+                addState(intArrayOf(android.R.attr.state_pressed), pill(0x66FFFFFF))
+                addState(intArrayOf(), pill(0x00000000))
+            }
+        }
+        (v(androidx.media3.ui.R.id.exo_progress) as? androidx.media3.ui.DefaultTimeBar)?.apply {
+            setPlayedColor(0xFFFFFFFF.toInt())
+            setScrubberColor(0xFFFFFFFF.toInt())
+            setBufferedColor(0x66FFFFFF)
+            setUnplayedColor(0x33FFFFFF)
+            (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+                it.leftMargin = (28 * d).toInt(); it.rightMargin = (28 * d).toInt(); layoutParams = it
             }
         }
     }
