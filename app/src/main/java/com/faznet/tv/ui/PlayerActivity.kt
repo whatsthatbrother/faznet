@@ -771,6 +771,16 @@ class PlayerActivity : AppCompatActivity() {
         val listOpen = ui.listShown
         val optionsOpen = ui.optionsShown
 
+        // The OK that opened the options is still held: its repeats and its release belong to that press, not to the
+        // button that has the focus by now (letting go used to press it, and the channel list opened).
+        if (okLong && code in OK_KEYS) {
+            if (first) okLong = false
+            else {
+                if (event.action == KeyEvent.ACTION_UP) okLong = false
+                return true
+            }
+        }
+
         if (listOpen) {
             bumpList()
             when (code) {
@@ -811,12 +821,11 @@ class PlayerActivity : AppCompatActivity() {
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 // Short OK = channel list, long OK = options (the Mi TV Stick remote has no Menu key).
-                if (down && event.repeatCount == 0) okLong = false
-                if (down && event.repeatCount > 0 && !okLong && numberBuffer.isEmpty()) {
+                if (down && event.repeatCount > 0 && numberBuffer.isEmpty()) {
                     okLong = true
                     showOptions()
                 }
-                if (event.action == KeyEvent.ACTION_UP && !okLong) {
+                if (event.action == KeyEvent.ACTION_UP) {
                     if (numberBuffer.isNotEmpty()) jumpToNumber() else showChannelList()
                 }
                 return true
@@ -877,6 +886,7 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val RESTART_HINT_EVERY_MS = 24 * 60 * 60 * 1000L
+        private val OK_KEYS = intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         private const val INFO_MS = 4_000L
         private const val OPTIONS_MS = 8_000L
         private const val LIST_MS = 12_000L

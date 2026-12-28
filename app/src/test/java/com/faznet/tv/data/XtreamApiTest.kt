@@ -39,6 +39,35 @@ class XtreamApiTest {
     }
 
     @Test
+    fun episodesInEveryShapePanelsSend() {
+        fun ep(id: Int, season: Int, n: Int) = """{"id": "$id", "season": $season, "episode_num": $n, "title": "T$id"}"""
+        fun read(episodes: String) = XtreamApi.readEpisodes("""{"episodes": $episodes}""").map { Triple(it.id, it.season, it.number) }
+        val want = listOf(Triple("1", 1, 1), Triple("2", 1, 2), Triple("3", 2, 1))
+        assertEquals(want, read("""{"2": [${ep(3, 2, 1)}], "1": [${ep(2, 1, 2)}, ${ep(1, 1, 1)}]}"""))
+        assertEquals(want, read("""[[${ep(1, 1, 1)}, ${ep(2, 1, 2)}], [${ep(3, 2, 1)}]]"""))
+        assertEquals(want, read("""[${ep(1, 1, 1)}, ${ep(2, 1, 2)}, ${ep(3, 2, 1)}]"""))
+        assertEquals(listOf(Triple("9", 2, 4)), read("""[[], [{"id": 9, "episode_num": 4}]]"""))
+        assertTrue(read("[]").isEmpty())
+        assertTrue(XtreamApi.readEpisodes(null).isEmpty())
+    }
+
+    @Test
+    fun theCategoryIsKeptForTheParentalLock() {
+        assertEquals("12", XtreamApi.readVods(StringReader("""[{"stream_id": 1, "category_id": 12}]"""))[0].category)
+        assertEquals("12", XtreamApi.readSeries(StringReader("""[{"series_id": 1, "category_id": "12"}]"""))[0].category)
+    }
+
+    @Test
+    fun anAnswerWithoutCategoriesIsAFailureSoTheLockStillHolds() {
+        listOf("", "  ", "null", "<html>busy</html>", """{"error":"busy"}""", """[{"category_id":"1","categ""")
+            .forEach { assertNull(it, XtreamApi.libraryCategories(it)) }
+        assertNull(XtreamApi.libraryCategories(null))
+        assertEquals(0, XtreamApi.libraryCategories("[]")?.size)
+        assertEquals(0, XtreamApi.libraryCategories("{ }")?.size)
+        assertEquals("Adult", XtreamApi.libraryCategories("""[{"category_id":"20","category_name":"Adult"}]""")?.single()?.name)
+    }
+
+    @Test
     fun anErrorObjectIsAnEmptyList() {
         assertTrue(XtreamApi.readVods(StringReader("""{"user_info": {"auth": 0}}""")).isEmpty())
         assertTrue(XtreamApi.readVods(StringReader("")).isEmpty())

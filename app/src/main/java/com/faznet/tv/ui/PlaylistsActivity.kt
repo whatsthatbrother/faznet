@@ -123,7 +123,7 @@ class PlaylistsActivity : AppCompatActivity() {
 
     private fun confirmDelete(p: Playlist) {
         MaterialAlertDialogBuilder(this)
-            .setMessage(getString(R.string.delete_confirm, p.name))
+            .setMessage(getString(if (p.isRemote) R.string.delete_confirm_web else R.string.delete_confirm, p.name))
             .setPositiveButton(R.string.delete) { _, _ -> repo.removePlaylist(p.id); refresh() }
             .setNegativeButton(R.string.cancel, null)
             .show()

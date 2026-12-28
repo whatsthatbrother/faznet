@@ -35,17 +35,27 @@ class Repository private constructor(private val ctx: Context) {
 
     fun newId(): String = UUID.randomUUID().toString().take(8)
 
+    @Synchronized
     fun addPlaylist(p: Playlist) {
         savePlaylists(playlists() + p)
         activeId = p.id
     }
 
+    /** One from the website stays there, but does not come back here with the next sync. */
+    @Synchronized
     fun removePlaylist(id: String) {
-        val rest = playlists().filter { it.id != id }
+        val all = playlists()
+        all.firstOrNull { it.id == id && it.isRemote }?.let { removedRemote += it.remoteId.toString() }
+        val rest = all.filter { it.id != id }
         savePlaylists(rest)
         forget(id)
         if (activeId == id) activeId = rest.firstOrNull()?.id
     }
+
+    /** Website playlists deleted on this device, by their id on the server. */
+    private var removedRemote: Set<String>
+        get() = prefs.getStringSet(KEY_REMOVED_REMOTE, emptySet())!!.toSet()
+        set(v) = prefs.edit().putStringSet(KEY_REMOVED_REMOTE, v).apply()
 
     /** The copy of a playlist's file on the device. */
     private fun dropCache(id: String) {
@@ -160,8 +170,14 @@ class Repository private constructor(private val ctx: Context) {
         }
     }
 
-    /** Replace the server-managed playlists with [remote]; local ones are kept. @return true if anything changed. */
-    fun mergeRemote(remote: List<Playlist>): Boolean {
+    /** Replace the server-managed playlists with [all]; local ones are kept. @return true if anything changed. */
+    @Synchronized
+    fun mergeRemote(all: List<Playlist>): Boolean {
+        // Deleted here: left out. Gone from the website as well: nothing to remember any more.
+        val removed = removedRemote
+        val stillThere = all.map { it.remoteId.toString() }.filterTo(HashSet()) { it in removed }
+        if (stillThere != removed) removedRemote = stillThere
+        val remote = all.filter { it.remoteId.toString() !in stillThere }
         val current = playlists()
         val oldRemote = current.filter { it.isRemote }.associateBy { it.remoteId }
         val newRemote = remote.associateBy { it.remoteId }
@@ -265,15 +281,12 @@ class Repository private constructor(private val ctx: Context) {
         get() = prefs.getBoolean(KEY_FFMPEG, true)
         set(v) = prefs.edit().putBoolean(KEY_FFMPEG, v).apply()
 
-    /** Android TV tunneled playback: picture and sound go straight through the TV chip (smoother on Amlogic). */
-
     /** Software video decoder for SD channels (the Mi TV Stick's hardware decoder sometimes stalls on 576i). */
     var softwareSd: Boolean
         get() = prefs.getBoolean("software_sd", false)
         set(v) = prefs.edit().putBoolean("software_sd", v).apply()
 
-
-    /** Send crash reports to the Faznet server automatically (no playlist data). */
+    /** Send problem and crash reports to the Faznet server automatically (channel names and the MAC, never playlist addresses). */
     var autoReports: Boolean
         get() = prefs.getBoolean("auto_reports", true)
         set(v) = prefs.edit().putBoolean("auto_reports", v).apply()
@@ -291,7 +304,6 @@ class Repository private constructor(private val ctx: Context) {
         get() = prefs.getInt(KEY_ASPECT, 0)
         set(v) = prefs.edit().putInt(KEY_ASPECT, v).apply()
 
-    /** Picture size in the movie and series player (fit / stretch / zoom), apart from Live TV's. */
     /** Movies and series: the subtitle language last chosen ("off" = none, "" = never chosen). */
     var vodSubtitles: String
         get() = prefs.getString("vod_subs", "") ?: ""
@@ -302,6 +314,7 @@ class Repository private constructor(private val ctx: Context) {
         get() = prefs.getString("vod_sound", "") ?: ""
         set(v) = prefs.edit().putString("vod_sound", v).apply()
 
+    /** Picture size in the movie and series player (fit / stretch / zoom), apart from Live TV's. */
     var vodAspectMode: Int
         get() = prefs.getInt("vod_aspect", 0)
         set(v) = prefs.edit().putInt("vod_aspect", v).apply()
@@ -311,6 +324,7 @@ class Repository private constructor(private val ctx: Context) {
         /** A list of 175 000 channels is about 40 MB. */
         private const val MAX_PLAYLIST_BYTES = 500L * 1024 * 1024
         private const val KEY_PLAYLISTS = "playlists"
+        private const val KEY_REMOVED_REMOTE = "removed_remote"
         private const val KEY_ACTIVE = "active"
         private const val KEY_UA = "user_agent"
         private const val KEY_AUTOPLAY = "autoplay_last"

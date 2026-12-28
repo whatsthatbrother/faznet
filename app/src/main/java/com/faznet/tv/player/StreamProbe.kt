@@ -44,9 +44,13 @@ object StreamProbe {
     }
 
     suspend fun detect(url: String, userAgent: String, referer: String?): StreamType {
-        guess(url)?.let { return it }
+        val guessed = guess(url)
+        if (guessed != null && guessed != StreamType.PROGRESSIVE) return guessed
+        // An address that looks like a plain stream but played as HLS before (LivePlayback found out): what was learnt
+        // wins over the look, or every opening would fail once first.
         cache[url]?.let { return it }
         stored(url)?.let { cache[url] = it; return it }
+        if (guessed != null) return guessed
         val type = withContext(Dispatchers.IO) {
             try {
                 val req = Request.Builder().url(url)
@@ -87,5 +91,11 @@ object StreamProbe {
     fun remember(url: String, type: StreamType) {
         cache[url] = type
         app?.let { com.faznet.tv.data.ChannelMemory.rememberType(it, url, type.name) }
+    }
+
+    /** What was remembered for [url] is not true any more: it is worked out again at the next opening. */
+    fun forget(url: String) {
+        cache.remove(url)
+        app?.let { com.faznet.tv.data.ChannelMemory.rememberType(it, url, null) }
     }
 }

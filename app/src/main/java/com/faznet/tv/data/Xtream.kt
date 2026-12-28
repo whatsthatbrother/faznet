@@ -43,8 +43,10 @@ data class XtreamAccount(val server: String, val user: String, val pass: String)
 }
 
 data class XCategory(val id: String, val name: String)
-data class XVod(val id: String, val name: String, val icon: String?, val ext: String, val rating: String, val year: String)
-data class XSeries(val id: String, val name: String, val cover: String?, val plot: String, val rating: String)
+data class XVod(val id: String, val name: String, val icon: String?, val ext: String, val rating: String, val year: String,
+    val category: String = "")
+data class XSeries(val id: String, val name: String, val cover: String?, val plot: String, val rating: String,
+    val category: String = "")
 data class XEpisode(val id: String, val season: Int, val number: Int, val title: String, val ext: String, val plot: String)
 data class XProgramme(val title: String, val desc: String, val start: Long, val end: Long, val hasArchive: Boolean)
 
@@ -108,7 +110,7 @@ object XtreamApi {
     /** Live categories in the server's order, or null when the account did not answer with a list (fall back to M3U). */
     suspend fun liveCategories(a: XtreamAccount): List<XCategory>? {
         val body = call(a, "get_live_categories") ?: return null
-        return parsed(body) { s -> if (s?.trimStart()?.startsWith("[") == true) categories(s) else null }
+        return parsed(body) { s -> if (isList(s)) categories(s) else null }
     }
 
     /** The address of the whole live channel list (JSON), for downloading it into a file. */
@@ -116,8 +118,21 @@ object XtreamApi {
         ?.addQueryParameter("username", a.user)?.addQueryParameter("password", a.pass)
         ?.addQueryParameter("action", "get_live_streams")?.build()?.toString()
 
-    suspend fun vodCategories(a: XtreamAccount) = parsed(call(a, "get_vod_categories"), ::categories)
-    suspend fun seriesCategories(a: XtreamAccount) = parsed(call(a, "get_series_categories"), ::categories)
+    /** Null when the server could not be reached or did not send categories, see [libraryCategories]. */
+    suspend fun vodCategories(a: XtreamAccount): List<XCategory>? = parsed(call(a, "get_vod_categories") ?: return null, ::libraryCategories)
+    suspend fun seriesCategories(a: XtreamAccount): List<XCategory>? = parsed(call(a, "get_series_categories") ?: return null, ::libraryCategories)
+
+    /**
+     * An empty answer or an error page is not "no categories": without their names the parental lock cannot tell which
+     * titles to hide, and "All" would show them. Only an empty list, or the {} some panels send for one, means none.
+     */
+    internal fun libraryCategories(s: String?): List<XCategory>? = when {
+        isList(s) -> categories(s)
+        s?.filterNot { it.isWhitespace() } == "{}" -> emptyList()
+        else -> null
+    }
+
+    private fun isList(s: String?) = s != null && runCatching { JSONArray(s) }.isSuccess
 
     private fun categories(s: String?): List<XCategory> {
         val j = arr(s)
@@ -142,11 +157,13 @@ object XtreamApi {
 
     internal fun readVods(r: java.io.Reader): List<XVod> = XtreamJson.objects(r, VOD_FIELDS) { o ->
         XVod(o["stream_id"].orEmpty(), o["name"].orEmpty(), o["stream_icon"]?.ifEmpty { null },
-            o["container_extension"]?.ifEmpty { null } ?: "mp4", o["rating"].orEmpty(), o["year"].orEmpty())
+            o["container_extension"]?.ifEmpty { null } ?: "mp4", o["rating"].orEmpty(), o["year"].orEmpty(),
+            o["category_id"].orEmpty().intern())
     }
 
     internal fun readSeries(r: java.io.Reader): List<XSeries> = XtreamJson.objects(r, SERIES_FIELDS) { o ->
-        XSeries(o["series_id"].orEmpty(), o["name"].orEmpty(), o["cover"]?.ifEmpty { null }, o["plot"].orEmpty(), o["rating"].orEmpty())
+        XSeries(o["series_id"].orEmpty(), o["name"].orEmpty(), o["cover"]?.ifEmpty { null }, o["plot"].orEmpty(), o["rating"].orEmpty(),
+            o["category_id"].orEmpty().intern())
     }
 
     /** Stream id → days kept, of the live channels that have a catch-up archive. */
@@ -160,28 +177,39 @@ object XtreamApi {
         return out
     }
 
-    private val VOD_FIELDS = setOf("stream_id", "name", "stream_icon", "container_extension", "rating", "year")
-    private val SERIES_FIELDS = setOf("series_id", "name", "cover", "plot", "rating")
+    private val VOD_FIELDS = setOf("stream_id", "name", "stream_icon", "container_extension", "rating", "year", "category_id")
+    private val SERIES_FIELDS = setOf("series_id", "name", "cover", "plot", "rating", "category_id")
     private val ARCHIVE_FIELDS = setOf("stream_id", "tv_archive", "tv_archive_duration")
 
     /** Null when the server could not be reached. */
-    suspend fun episodes(a: XtreamAccount, seriesId: String): List<XEpisode>? = parsed(call(a, "get_series_info", "series_id" to seriesId) ?: return null) { body ->
-        val eps = obj(body).optJSONObject("episodes") ?: return@parsed emptyList()
+    suspend fun episodes(a: XtreamAccount, seriesId: String): List<XEpisode>? = parsed(call(a, "get_series_info", "series_id" to seriesId) ?: return null, ::readEpisodes)
+
+    /** Seasons come as {"1": [...], "2": [...]}, and from some panels as a list of lists or one flat list. */
+    internal fun readEpisodes(body: String?): List<XEpisode> {
         val out = ArrayList<XEpisode>()
-        for (season in eps.keys()) {
-            val list = eps.optJSONArray(season) ?: continue
-            for (i in 0 until list.length()) {
-                val o = list.optJSONObject(i) ?: continue
-                out.add(
-                    XEpisode(
-                        o.str("id"), season.toIntOrNull() ?: o.optInt("season"), o.optInt("episode_num"),
-                        o.str("title"), o.str("container_extension").ifEmpty { "mp4" },
-                        o.optJSONObject("info")?.str("plot") ?: ""
-                    )
+        fun add(o: JSONObject, season: Int?) {
+            out.add(
+                XEpisode(
+                    o.str("id"), season ?: o.optInt("season", 1), o.optInt("episode_num"),
+                    o.str("title"), o.str("container_extension").ifEmpty { "mp4" },
+                    o.optJSONObject("info")?.str("plot") ?: ""
                 )
+            )
+        }
+        when (val eps = obj(body).opt("episodes")) {
+            is JSONObject -> for (season in eps.keys()) {
+                val list = eps.optJSONArray(season) ?: continue
+                for (i in 0 until list.length()) list.optJSONObject(i)?.let { add(it, season.toIntOrNull()) }
+            }
+            is JSONArray -> for (i in 0 until eps.length()) {
+                when (val e = eps.opt(i)) {
+                    // The place in the list is not the season's number (it may start at 0): the episode says it.
+                    is JSONArray -> for (k in 0 until e.length()) e.optJSONObject(k)?.let { add(it, if (it.has("season")) null else i + 1) }
+                    is JSONObject -> add(e, null)
+                }
             }
         }
-        out.sortedWith(compareBy({ it.season }, { it.number }))
+        return out.sortedWith(compareBy({ it.season }, { it.number }))
     }
 
     private class Archive(val at: Long, val days: Map<String, Int>)

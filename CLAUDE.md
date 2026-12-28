@@ -48,6 +48,7 @@ re-opening); HTTP 403 when zapping fast (account connection limit).
   over what versions before the database saved. `data/ChannelScope.kt` — the kinds of list and their paging source.
 - `data/Repository.kt` (prefs, playlists, stable MAC/PIN from ANDROID_ID), `data/M3uParser.kt` (streaming byte parser),
   `data/Xtream.kt` (VOD/series/EPG/catch-up), `data/Extras.kt` (ChannelMemory, ProblemLog, Parental),
+  `data/ContinueWatching.kt` (started movies and series per account),
   `data/Reports.kt` (problem/crash reports to the server), `data/RemoteSync.kt`. `di/AppModule.kt` — Hilt.
 - `tools/` + `app/src/bench` — measuring on the stick, see `tools/README.md`.
 - "Open last channel on start" is off by default.

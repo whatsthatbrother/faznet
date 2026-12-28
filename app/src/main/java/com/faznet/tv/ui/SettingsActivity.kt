@@ -2,7 +2,6 @@ package com.faznet.tv.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -53,12 +52,16 @@ import com.faznet.tv.data.Parental
 import com.faznet.tv.data.ProblemLog
 import com.faznet.tv.data.Reports
 import com.faznet.tv.data.Repository
+import com.faznet.tv.data.XtreamAccount
+import com.faznet.tv.data.XtreamApi
 import com.faznet.tv.ui.compose.FaznetTheme
 import com.faznet.tv.ui.compose.FocusBox
 import com.faznet.tv.ui.compose.Fz
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Settings as a full screen made for the remote: every change is saved at once (no Save button). */
 @dagger.hilt.android.AndroidEntryPoint
@@ -240,16 +243,12 @@ class SettingsActivity : AppCompatActivity() {
 
     private companion object {
         val RowShape = RoundedCornerShape(14.dp)
+        /** How long the lock's list waits for the movie and series categories. */
+        const val CATEGORIES_MS = 6_000L
         val SwitchOn = Color(0xFF30D158) // iOS green
     }
 
     // ---------- dialogs ----------
-    private fun padded(view: View): View = android.widget.FrameLayout(this).apply {
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        setPadding(pad, pad / 2, pad, 0)
-        addView(view)
-    }
-
     private fun showProblemLog() {
         val lines = ProblemLog.read(this)
         MaterialAlertDialogBuilder(this)
@@ -277,49 +276,29 @@ class SettingsActivity : AppCompatActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.user_agent)
-            .setView(padded(et))
+            .setView(ParentalPin.padded(this, et))
             .setPositiveButton(R.string.save) { _, _ -> repo.customUserAgent = et.text.toString(); refresh.intValue++ }
             .setNegativeButton(R.string.cancel, null)
             .show()
-    }
-
-    private fun pinField(): EditText = EditText(this).apply {
-        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(4))
-        hint = "••••"
     }
 
     /**
      * The PIN only opens the lock's settings. It does not unlock the locked groups (before, pressing Cancel after it
      * left them open until the app was closed).
      */
-    private fun askParentalPin(onOk: () -> Unit) {
-        val et = pinField()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.parental_enter_pin)
-            .setView(padded(et))
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (et.text.toString() == Parental.pin(this)) onOk()
-                else Toast.makeText(this, R.string.parental_wrong_pin, Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-        et.requestFocus()
-    }
-
     private fun setupParental(pinChecked: Boolean = false) {
         val current = Parental.pin(this)
         val hasPin = current.length == 4
         if (hasPin && !pinChecked && !Parental.unlocked) {
-            askParentalPin { setupParental(pinChecked = true) }
+            ParentalPin.ask(this) { setupParental(pinChecked = true) }
             return
         }
         // The current PIN is never shown: an empty field keeps it, "Turn off" removes the lock.
-        val et = pinField()
+        val et = ParentalPin.field(this)
         val b = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.parental_title)
             .setMessage(if (hasPin) R.string.parental_new_pin else R.string.parental_set_pin)
-            .setView(padded(et))
+            .setView(ParentalPin.padded(this, et))
             .setPositiveButton(R.string.next) { _, _ ->
                 val pin = et.text.toString()
                 when {
@@ -340,9 +319,20 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun chooseLockedGroups(pin: String) {
+        Toast.makeText(this, R.string.one_moment, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch(DbErrors) {
-            val listId = repo.activePlaylist()?.let { channelRepo.activeList(it.id) }
-            val groups = listId?.let { channelRepo.listView(it).groups.map { g -> g.name } }.orEmpty()
+            val playlist = repo.activePlaylist()
+            val listId = playlist?.let { channelRepo.activeList(it.id) }
+            val live = listId?.let { channelRepo.listView(it).groups.map { g -> g.name } }.orEmpty()
+            // Movie and series categories too, by name like the groups. Without an answer they are left as they are.
+            val library = XtreamAccount.from(playlist)?.let { a ->
+                withTimeoutOrNull(CATEGORIES_MS) {
+                    val movies = async { XtreamApi.vodCategories(a) }
+                    val series = async { XtreamApi.seriesCategories(a) }
+                    movies.await().orEmpty() + series.await().orEmpty()
+                }
+            }.orEmpty().map { it.name }
+            val groups = (live + library).filter { it.isNotEmpty() }.distinct()
             if (groups.isEmpty()) Toast.makeText(this@SettingsActivity, R.string.no_channels, Toast.LENGTH_SHORT).show()
             else chooseLockedGroups(pin, groups)
         }
@@ -356,7 +346,8 @@ class SettingsActivity : AppCompatActivity() {
             .setMultiChoiceItems(groups.toTypedArray(), checked) { _, which, on -> checked[which] = on }
             .setPositiveButton(R.string.save) { _, _ ->
                 Parental.setPin(this, pin)
-                Parental.setLockedGroups(this, groups.filterIndexed { i, _ -> checked[i] }.toSet())
+                // Locks on groups that are not in this list (another playlist's) stay.
+                Parental.setLockedGroups(this, locked - groups.toSet() + groups.filterIndexed { i, _ -> checked[i] })
                 Parental.unlocked = false
                 Toast.makeText(this, R.string.parental_saved, Toast.LENGTH_SHORT).show()
                 refresh.intValue++

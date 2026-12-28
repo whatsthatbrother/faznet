@@ -2,6 +2,7 @@ package com.faznet.tv.ui
 
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -134,8 +135,10 @@ class HomeViewModel @Inject constructor(
         pollJob?.cancel()
         if (repo.serverUrl.isEmpty()) return
         pollJob = viewModelScope.launch {
+            val since = SystemClock.elapsedRealtime()
             while (repo.playlists().isEmpty()) {
-                delay(15_000)
+                // A TV left on this screen for hours asks less often (the server has a daily limit for everyone).
+                delay(if (SystemClock.elapsedRealtime() - since < POLL_OFTEN_MS) 15_000 else 60_000)
                 val r = RemoteSync.sync(repo)
                 if (r is RemoteSync.Result.Ok && r.changed) refreshState()
             }
@@ -311,8 +314,8 @@ class HomeViewModel @Inject constructor(
         // Only phones show those buttons here; on a TV, movies and series are on the start screen, and asking the
         // server for both category lists every time Live TV opens only cost the stick time and connections.
         if (!tv) XtreamAccount.from(p)?.let { account ->
-            viewModelScope.launch { ui.hasMovies = XtreamApi.vodCategories(account).isNotEmpty() }
-            viewModelScope.launch { ui.hasSeries = XtreamApi.seriesCategories(account).isNotEmpty() }
+            viewModelScope.launch { ui.hasMovies = XtreamApi.vodCategories(account)?.isNotEmpty() == true }
+            viewModelScope.launch { ui.hasSeries = XtreamApi.seriesCategories(account)?.isNotEmpty() == true }
         }
     }
 
@@ -468,6 +471,7 @@ class HomeViewModel @Inject constructor(
         private const val BACKGROUND_REFRESH_MS = 3 * 60 * 60 * 1000L
         private const val GROUP_DELAY_MS = 220L
         private const val FOCUS_STEP_MS = 60L
+        private const val POLL_OFTEN_MS = 10 * 60_000L
         private const val CLEAN_UP_DELAY_MS = 8_000L
     }
 }

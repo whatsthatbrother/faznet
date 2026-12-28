@@ -2,7 +2,6 @@ package com.faznet.tv.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -14,7 +13,6 @@ import com.faznet.tv.BuildConfig
 import com.faznet.tv.R
 import com.faznet.tv.data.Channel
 import com.faznet.tv.data.DbErrors
-import com.faznet.tv.data.Parental
 import com.faznet.tv.data.Playlist
 import com.faznet.tv.data.Repository
 import com.faznet.tv.ui.compose.FaznetTheme
@@ -55,7 +53,7 @@ class MainActivity : AppCompatActivity(), HomeActions {
                 when (e) {
                     is HomeViewModel.Event.Toast ->
                         Toast.makeText(this@MainActivity, e.text, if (e.long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
-                    is HomeViewModel.Event.AskPin -> askParentalPin { vm.unlockedOpen(e.group) }
+                    is HomeViewModel.Event.AskPin -> ParentalPin.unlock(this@MainActivity) { vm.unlockedOpen(e.group) }
                     is HomeViewModel.Event.Play -> startActivity(Intent(this@MainActivity, PlayerActivity::class.java))
                 }
             }
@@ -96,7 +94,7 @@ class MainActivity : AppCompatActivity(), HomeActions {
         }
         val d = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.tab_search)
-            .setView(padded(et))
+            .setView(ParentalPin.padded(this, et))
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.clear) { _, _ -> vm.setQuery("") }
             .show()
@@ -174,36 +172,6 @@ class MainActivity : AppCompatActivity(), HomeActions {
 
     private fun openPlaylists(add: Boolean = false) {
         startActivity(Intent(this, PlaylistsActivity::class.java).putExtra(PlaylistsActivity.EXTRA_ADD, add))
-    }
-
-    // ---------- parental lock ----------
-    private fun pinField(): EditText = EditText(this).apply {
-        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        filters = arrayOf<android.text.InputFilter>(android.text.InputFilter.LengthFilter(4))
-        hint = "••••"
-    }
-
-    private fun padded(view: View): View = android.widget.FrameLayout(this).apply {
-        val pad = (24 * resources.displayMetrics.density).toInt()
-        setPadding(pad, pad / 2, pad, 0)
-        addView(view)
-    }
-
-    /** Asks for the parental PIN; on success the locked groups stay open until the app is closed. */
-    private fun askParentalPin(onOk: () -> Unit) {
-        val et = pinField()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.parental_enter_pin)
-            .setView(padded(et))
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (et.text.toString() == Parental.pin(this)) {
-                    Parental.unlocked = true
-                    onOk()
-                } else Toast.makeText(this, R.string.parental_wrong_pin, Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-        et.requestFocus()
     }
 
     // ---------- update notice ----------

@@ -188,8 +188,15 @@ class ProgressWatch {
     private var frames = -1L
     private var since = 0L
     private var delay = FIRST_MS
+    private var openedAt: Long? = null
+
+    /** The channel was just opened again (by another watchdog too): it gets a moment before this one steps in. */
+    fun opened(now: Long) {
+        openedAt = now
+    }
 
     fun reset(now: Long) {
+        openedAt = null
         pos = -1L
         frames = -1L
         since = now
@@ -216,6 +223,8 @@ class ProgressWatch {
         }
         pos = position
         if (now - since < delay) return null
+        // Two re-opens at the same moment are two connections on an account that may allow one.
+        openedAt?.let { if (now - it < OPENING_MS) return null }
         val waited = delay
         since = now
         delay = (delay * 2).coerceAtMost(MAX_MS)
@@ -225,6 +234,56 @@ class ProgressWatch {
     private companion object {
         const val FIRST_MS = 15_000L
         const val MAX_MS = 120_000L
+        const val OPENING_MS = 5_000L
+    }
+}
+
+/**
+ * A live stream that ends is opened again after a growing pause. One that keeps ending soon after it starts (a short
+ * "offline" clip) is given up after [MAX_ENDS] times; playing for a while starts the count over.
+ */
+class EndedWatch {
+    var ends = 0
+        private set
+
+    /** @return how long to wait before opening it again, null when it has ended too often. */
+    fun onEnded(playedMs: Long): Long? {
+        if (playedMs >= STEADY_MS) ends = 0
+        ends++
+        return if (ends <= MAX_ENDS) (1_000L * ends).coerceAtMost(5_000L) else null
+    }
+
+    fun reset() {
+        ends = 0
+    }
+
+    companion object {
+        const val MAX_ENDS = 5
+        const val STEADY_MS = 30_000L
+    }
+}
+
+/**
+ * Buffering on a slow connection: while the buffer still fills, opening the channel again would only throw away what has
+ * come and start from nothing.
+ */
+class FillingWatch {
+    private var last = 0L
+
+    fun start(bufferedMs: Long) {
+        last = bufferedMs
+    }
+
+    /** True if the buffer grew since the last look and the network is still sending. */
+    fun stillFilling(bufferedMs: Long, msSinceLastBytes: Long): Boolean {
+        val grew = bufferedMs - last >= MIN_GROWTH_MS
+        last = bufferedMs
+        return grew && msSinceLastBytes < QUIET_MS
+    }
+
+    private companion object {
+        const val MIN_GROWTH_MS = 300L
+        const val QUIET_MS = 2_000L
     }
 }
 

@@ -1,6 +1,7 @@
 package com.faznet.tv.ui
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.widget.EditText
 import android.widget.Toast
@@ -81,9 +82,11 @@ class DeviceActivity : AppCompatActivity() {
         // Poll while visible so a playlist added on the website shows up by itself.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val since = SystemClock.elapsedRealtime()
                 while (true) {
                     syncOnce(manual = false)
-                    delay(8_000)
+                    // A TV left on this screen for hours asks less often (the server has a daily limit for everyone).
+                    delay(if (SystemClock.elapsedRealtime() - since < 10 * 60_000L) 8_000 else 60_000)
                 }
             }
         }

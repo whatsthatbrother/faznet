@@ -1,5 +1,20 @@
 # Changelog
 
+## 5.0.11
+
+### New
+- Movies and series: "Continue watching" at the top of the categories, with how far you got. A series goes on with the next episode when one is finished, and opens at the episode you were on. Hold OK on a poster to remove it from the list.
+- Parental lock: movie and series categories can be locked too.
+
+### Fixed
+- Live TV: holding OK opens the options without the channel list opening over them on release.
+- Live TV: a channel on a slow connection is given time to load instead of being started over, and one that keeps ending is no longer opened again every second.
+- Parental lock: saving it for one playlist no longer removes the locks of the others.
+- A playlist from the website that was deleted on the TV no longer comes back by itself.
+- Movies: the screen may turn off while a film is paused, and "try again" also loads the categories.
+- Series from providers that send their episodes in another form are shown.
+- TV guide: past programmes appear for the first channel too.
+
 ## 5.0.10
 
 ### Improved

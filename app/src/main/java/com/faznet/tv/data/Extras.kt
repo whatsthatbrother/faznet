@@ -80,7 +80,7 @@ object ChannelMemory {
     internal fun oldest(all: Map<String, *>, n: Int): List<String> =
         all.entries.sortedBy { (it.value as? String)?.let(::minute) ?: 0 }.take(n).map { it.key }
 
-    fun rememberType(c: Context, url: String, type: String) = update(c, url) { it.copy(type = type) }
+    fun rememberType(c: Context, url: String, type: String?) = update(c, url) { it.copy(type = type) }
 
     fun rememberHeight(c: Context, url: String, height: Int) {
         if (height > 0) update(c, url) { it.copy(height = height) }

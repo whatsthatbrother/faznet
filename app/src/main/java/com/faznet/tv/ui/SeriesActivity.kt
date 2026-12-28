@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.faznet.tv.R
+import com.faznet.tv.data.ContinueWatching
 import com.faznet.tv.data.Repository
+import com.faznet.tv.data.WatchItem
 import com.faznet.tv.data.XEpisode
 import com.faznet.tv.data.XtreamAccount
 import com.faznet.tv.data.XtreamApi
@@ -92,6 +95,7 @@ class SeriesActivity : AppCompatActivity() {
     }
 
     private var seriesId = ""
+    private var startAt: XEpisode? = null
     /** The server could not be reached: the screen says so, and OK asks again. */
     private var failed by mutableStateOf(false)
 
@@ -101,6 +105,9 @@ class SeriesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val found = XtreamApi.episodes(account, seriesId)
             failed = found == null
+            // The episode to go on with, where the screen opens.
+            val last = ContinueWatching.list(this@SeriesActivity, account, series = true).firstOrNull { it.id == seriesId }
+            startAt = last?.let { w -> found.orEmpty().firstOrNull { it.id == w.episodeId } }
             episodes = found.orEmpty()
         }
     }
@@ -118,8 +125,12 @@ class SeriesActivity : AppCompatActivity() {
         // The episodes after it follow by themselves, across seasons, in the order the screen shows them.
         val all = episodes.orEmpty()
         // At most a few hundred: they travel inside the Intent, which has a size limit.
-        val after = all.drop(all.indexOf(e) + 1).take(MAX_QUEUE).map { url(it) to title(it) }
-        VodPlayerActivity.start(this, url(e), title(e), after)
+        val after = all.drop(all.indexOf(e) + 1).take(MAX_QUEUE)
+        val watch = WatchItem(
+            true, seriesId, name, intent.getStringExtra(EXTRA_COVER), intent.getStringExtra(EXTRA_CATEGORY).orEmpty(), e.ext,
+            rating = intent.getStringExtra(EXTRA_RATING).orEmpty(), plot = intent.getStringExtra(EXTRA_PLOT).orEmpty(),
+        ).at(e)
+        VodPlayerActivity.start(this, url(e), title(e), after.map { url(it) to title(it) }, watch, after)
     }
 
     @Composable
@@ -129,7 +140,7 @@ class SeriesActivity : AppCompatActivity() {
     ) {
         val tvIcon = painterResource(R.drawable.ic_series)
         val seasons = remember(eps) { eps?.map { it.season }?.distinct()?.sorted().orEmpty() }
-        var season by remember(seasons) { mutableStateOf(seasons.firstOrNull() ?: 0) }
+        var season by remember(seasons) { mutableStateOf(startAt?.season ?: seasons.firstOrNull() ?: 0) }
         val shown = remember(eps, season) { eps?.filter { it.season == season }.orEmpty() }
         val firstEpisode = remember { FocusRequester() }
         val episodesPart: @Composable ColumnScope.() -> Unit = {
@@ -229,12 +240,14 @@ class SeriesActivity : AppCompatActivity() {
                     Text(stringResource(R.string.season_n, season), color = Fz.text, fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
+                val target = startAt?.takeIf { it in shown } ?: shown.firstOrNull()
+                val listState = rememberLazyListState(shown.indexOf(target).coerceAtLeast(0))
+                LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
                     // No key from the server's episode ids: a panel that repeats one, or sends none, would close the app
                     // ("key was already used").
                     items(shown) { e ->
                         val at = remember(e.id, resume) { VodPlayerActivity.resumePosition(this@SeriesActivity, url(e)) }
-                        EpisodeRow(e, at, if (e === shown.firstOrNull()) firstEpisode else null) { onPlay(e) }
+                        EpisodeRow(e, at, if (e === target) firstEpisode else null) { onPlay(e) }
                     }
                 }
                 LaunchedEffect(eps) { delay(80); runCatching { firstEpisode.requestFocus() } }
@@ -276,7 +289,7 @@ class SeriesActivity : AppCompatActivity() {
                 }
                 if (resumeMs > 0) {
                     Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.resume_at, fmt(resumeMs)), color = if (focused) Fz.accent else Color(0xFF409CFF),
+                    Text(stringResource(R.string.resume_at, playTime(resumeMs)), color = if (focused) Fz.accent else Color(0xFF409CFF),
                         fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.width(10.dp))
@@ -285,23 +298,20 @@ class SeriesActivity : AppCompatActivity() {
         }
     }
 
-    private fun fmt(ms: Long): String {
-        val s = ms / 1000
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-    }
-
     companion object {
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_COVER = "cover"
         private const val EXTRA_PLOT = "plot"
         private const val EXTRA_RATING = "rating"
+        private const val EXTRA_CATEGORY = "category"
         private const val MAX_QUEUE = 300
 
-        fun start(c: Context, id: String, name: String, cover: String?, plot: String, rating: String) =
+        fun start(c: Context, id: String, name: String, cover: String?, plot: String, rating: String, category: String) =
             c.startActivity(
                 Intent(c, SeriesActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_NAME, name)
                     .putExtra(EXTRA_COVER, cover).putExtra(EXTRA_PLOT, plot).putExtra(EXTRA_RATING, rating)
+                    .putExtra(EXTRA_CATEGORY, category)
             )
     }
 }

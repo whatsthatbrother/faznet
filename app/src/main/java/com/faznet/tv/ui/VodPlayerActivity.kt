@@ -46,7 +46,11 @@ import com.faznet.tv.player.TrackDialog
 import com.faznet.tv.ui.compose.Fz
 import com.faznet.tv.R
 import com.faznet.tv.data.Channel
+import com.faznet.tv.data.ContinueWatching
 import com.faznet.tv.data.Repository
+import com.faznet.tv.data.WatchItem
+import com.faznet.tv.data.XEpisode
+import com.faznet.tv.data.XtreamAccount
 import com.faznet.tv.player.PlayerFactory
 import com.faznet.tv.player.StreamProbe
 import com.faznet.tv.player.StreamType
@@ -70,6 +74,10 @@ class VodPlayerActivity : AppCompatActivity() {
     /** The episodes after this one, in order: they follow by themselves (series only; empty for a movie). */
     private var nextUrls = ArrayList<String>()
     private var nextTitles = ArrayList<String>()
+    /** What plays, for "Continue watching", and the same for the episodes after it; null for catch-up programmes. */
+    private var watch: WatchItem? = null
+    private var nextWatch = ArrayList<String>()
+    private var account: XtreamAccount? = null
     private val handler = Handler(Looper.getMainLooper())
     private var retries = 0
     /** prepare() after an error goes on from where the player stopped. */
@@ -83,8 +91,6 @@ class VodPlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A window flag, not only the view's: the Mi Stick's screensaver started over a playing channel with the view flag alone.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (!isTv()) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         repo = Repository.get(this)
         val from = savedInstanceState ?: intent.extras
@@ -92,9 +98,11 @@ class VodPlayerActivity : AppCompatActivity() {
         title = from.getString(EXTRA_TITLE).orEmpty()
         nextUrls = from.getStringArrayList(EXTRA_NEXT_URLS) ?: ArrayList()
         nextTitles = from.getStringArrayList(EXTRA_NEXT_TITLES) ?: ArrayList()
+        watch = WatchItem.parse(from.getString(EXTRA_WATCH))
+        nextWatch = from.getStringArrayList(EXTRA_NEXT_WATCH) ?: ArrayList()
+        account = XtreamAccount.from(repo.activePlaylist())
         playerView = PlayerView(this).apply {
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-            keepScreenOn = true
         }
         playerView.resizeMode = ASPECT_MODES[repo.vodAspectMode.coerceIn(0, ASPECT_MODES.size - 1)]
         addAspectButton()
@@ -223,6 +231,8 @@ class VodPlayerActivity : AppCompatActivity() {
         outState.putString(EXTRA_TITLE, title)
         outState.putStringArrayList(EXTRA_NEXT_URLS, nextUrls)
         outState.putStringArrayList(EXTRA_NEXT_TITLES, nextTitles)
+        outState.putString(EXTRA_WATCH, watch?.toJson()?.toString())
+        outState.putStringArrayList(EXTRA_NEXT_WATCH, nextWatch)
     }
 
     /** The internet came back after it was lost: go on at once if the player had given up. */
@@ -237,6 +247,17 @@ class VodPlayerActivity : AppCompatActivity() {
             lost = false
             handler.post { if (player?.playerError != null) retryNow() }
         }
+    }
+
+    /**
+     * The screen stays on while a film plays or loads, not while it is paused or has ended. A window flag, not only the
+     * view's: the Mi Stick's screensaver started over a playing channel with the view flag alone.
+     */
+    private fun keepScreenOn(p: Player) {
+        val on = p.playWhenReady && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
+        playerView.keepScreenOn = on
     }
 
     private fun retryNow() {
@@ -261,12 +282,25 @@ class VodPlayerActivity : AppCompatActivity() {
         if (nextUrls.isEmpty()) return false
         url = nextUrls.removeAt(0)
         title = nextTitles.removeAtOrNull() ?: ""
+        watch = nextInSeries()
+        nextWatch.removeAtOrNull()
         retries = 0
         error = null
         Toast.makeText(this, getString(R.string.next_episode, title), Toast.LENGTH_LONG).show()
         open(p)
         p.play()
         return true
+    }
+
+    /** The episode after this one, for "Continue watching". */
+    private fun nextInSeries(): WatchItem? {
+        val e = nextWatch.firstOrNull()?.split('\n') ?: return null
+        if (e.size != 4) return null
+        return watch?.at(XEpisode(e[0], e[1].toIntOrNull() ?: 0, e[2].toIntOrNull() ?: 0, "", e[3], ""))
+    }
+
+    private fun remember(positionMs: Long, durationMs: Long) {
+        ContinueWatching.played(this, account ?: return, watch ?: return, positionMs, durationMs, nextInSeries())
     }
 
     private fun ArrayList<String>.removeAtOrNull() = if (isEmpty()) null else removeAt(0)
@@ -294,10 +328,14 @@ class VodPlayerActivity : AppCompatActivity() {
                 this@VodPlayerActivity.error = getString(R.string.err_stream, error.errorCodeName)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = keepScreenOn(p)
+
             override fun onPlaybackStateChanged(state: Int) {
+                keepScreenOn(p)
                 if (state == Player.STATE_READY) { error = null; retries = 0 }
                 if (state == Player.STATE_ENDED) {
                     clearPosition()
+                    remember(p.currentPosition, p.currentPosition)
                     if (!playNext()) finish()
                 }
             }
@@ -339,9 +377,11 @@ class VodPlayerActivity : AppCompatActivity() {
         val p = player ?: return
         val pos = p.currentPosition
         val dur = p.duration
-        if (dur <= 0 || pos < 30_000) return
-        if (dur - pos < 60_000) clearPosition()
+        if (dur <= 0) return
+        // At the beginning (wound back on purpose too) or at the end there is nothing to go on from.
+        if (pos < ContinueWatching.STARTED_MS || dur - pos < ContinueWatching.ENDING_MS) clearPosition()
         else prefs(this).edit().putLong(key(url), pos).apply()
+        remember(pos, dur)
     }
 
     private fun clearPosition() = prefs(this).edit().remove(key(url)).apply()
@@ -377,6 +417,8 @@ class VodPlayerActivity : AppCompatActivity() {
         const val EXTRA_TITLE = "title"
         private const val EXTRA_NEXT_URLS = "next_urls"
         private const val EXTRA_NEXT_TITLES = "next_titles"
+        private const val EXTRA_WATCH = "watch"
+        private const val EXTRA_NEXT_WATCH = "next_watch"
         private const val MAX_RETRIES = 5
         private val ASPECT_MODES = intArrayOf(
             androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -391,12 +433,20 @@ class VodPlayerActivity : AppCompatActivity() {
         /** Saved position (ms) to continue from, 0 if none. */
         fun resumePosition(c: Context, url: String): Long = prefs(c).getLong(key(url), 0)
 
-        /** [next]: what follows by itself when this ends (the next episodes of a series), as address → title. */
-        fun start(c: Context, url: String, title: String, next: List<Pair<String, String>> = emptyList()) {
+        /**
+         * [next]: what follows by itself when this ends (the next episodes of a series), as address → title, and
+         * [nextEpisodes] the same episodes. [watch]: what "Continue watching" keeps of it, null for nothing.
+         */
+        fun start(
+            c: Context, url: String, title: String, next: List<Pair<String, String>> = emptyList(),
+            watch: WatchItem? = null, nextEpisodes: List<XEpisode> = emptyList(),
+        ) {
             c.startActivity(
                 Intent(c, VodPlayerActivity::class.java).putExtra(EXTRA_URL, url).putExtra(EXTRA_TITLE, title)
                     .putStringArrayListExtra(EXTRA_NEXT_URLS, ArrayList(next.map { it.first }))
                     .putStringArrayListExtra(EXTRA_NEXT_TITLES, ArrayList(next.map { it.second }))
+                    .putExtra(EXTRA_WATCH, watch?.toJson()?.toString())
+                    .putStringArrayListExtra(EXTRA_NEXT_WATCH, ArrayList(nextEpisodes.map { "${it.id}\n${it.season}\n${it.number}\n${it.ext}" }))
             )
         }
     }

@@ -106,6 +106,8 @@ class GuideActivity : AppCompatActivity() {
     /** The channel's guide id; null = the account has no guide for it. */
     private var streamId by mutableStateOf<String?>(null)
     private var programmes by mutableStateOf<List<XProgramme>>(emptyList())
+    /** Everything the server sent for the channel; [programmes] is what of it is not too old. */
+    private var guide: List<XProgramme> = emptyList()
     private var loadingProgrammes by mutableStateOf(false)
     /** Increased when a new programme list is shown: it scrolls to what is on now. */
     private var programmesVersion by mutableIntStateOf(0)
@@ -143,6 +145,8 @@ class GuideActivity : AppCompatActivity() {
             showChannel(startAt)
             launch { serverTz = XtreamApi.serverTimeZone(account) }
             archive = XtreamApi.archiveDays(account)
+            // The first channel's programme was here before: its older days can be watched after all.
+            showGuide()
         }
     }
 
@@ -156,6 +160,7 @@ class GuideActivity : AppCompatActivity() {
         val id = XtreamAccount.liveStreamId(ch.url)
         streamId = id
         programmes = emptyList()
+        guide = emptyList()
         if (id == null) {
             // A channel the account has no guide for: say so, instead of leaving the previous channel's programme
             // on screen as if it were this one's.
@@ -164,14 +169,23 @@ class GuideActivity : AppCompatActivity() {
         }
         loadingProgrammes = true
         job = lifecycleScope.launch {
-            // Some providers send a guide that ended months ago. Nothing older than the channel's catch-up archive
-            // (at least a day) is shown: a stale guide on screen reads as if it were today's.
-            val keepDays = maxOf(archive[id] ?: 0, 1)
-            val since = System.currentTimeMillis() - keepDays * 24L * 3600_000L
-            programmes = XtreamApi.guide(account, id).filter { it.end > since }
+            guide = XtreamApi.guide(account, id)
+            showGuide()
             loadingProgrammes = false
-            programmesVersion++
         }
+    }
+
+    /**
+     * Some providers send a guide that ended months ago. Nothing older than the channel's catch-up archive (at least a
+     * day) is shown: a stale guide on screen reads as if it were today's.
+     */
+    private fun showGuide() {
+        val keepDays = maxOf(streamId?.let { archive[it] } ?: 0, 1)
+        val since = System.currentTimeMillis() - keepDays * 24L * 3600_000L
+        val now = guide.filter { it.end > since }
+        if (now == programmes) return
+        programmes = now
+        programmesVersion++
     }
 
     private fun open(ch: Channel, streamId: String, p: XProgramme) {

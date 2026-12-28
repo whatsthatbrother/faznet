@@ -28,15 +28,19 @@ const MAX_FAILS = 10;
 const FAIL_TTL = 15 * 60;
 const MAX_FILE = 20 * 1024 * 1024; // bytes; a KV value may be at most 25 MiB
 
-/** Per IP and minute: PIN checks, problem reports. */
-const IP_LIMITS = { pin: 20, report: 5 };
+/**
+ * How often one IP may do something: PIN checks and problem reports per minute, devices never seen before per day (each
+ * is a KV write; without this, one place making up MACs could use up the day's writes for everyone).
+ */
+const MINUTE = 60_000, DAY = 86_400_000;
+const IP_LIMITS = { pin: { max: 20, per: MINUTE }, report: { max: 5, per: MINUTE }, newdev: { max: 20, per: DAY } };
 /**
  * Reports one device may store per day (UTC). The app sends an automatic one up to every 10 minutes while a device
  * has problems; unlimited, a few such devices would use up the day's KV writes, and then registering devices and
  * adding playlists stop for everyone.
  */
 const REPORT_CAP = { auto: 4, all: 10 };
-const hits = new Map(); // "<kind>|<ip>|<minute>" -> count, per Worker instance
+const hits = new Map(); // "<kind>|<ip>" -> {n, until}, per Worker instance
 
 /**
  * True if this IP may do one more [kind] now. Counted in memory (one Worker instance sees most requests from one
@@ -44,15 +48,18 @@ const hits = new Map(); // "<kind>|<ip>|<minute>" -> count, per Worker instance
  */
 async function allowed(env, request, kind) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const minute = Math.floor(Date.now() / 60000);
-  const key = `${kind}|${ip}|${minute}`;
-  const n = (hits.get(key) || 0) + 1;
-  hits.set(key, n);
+  const now = Date.now();
+  const { max, per } = IP_LIMITS[kind];
+  const key = `${kind}|${ip}`;
+  let hit = hits.get(key);
+  if (!hit || hit.until <= now) hits.set(key, (hit = { n: 0, until: now - (now % per) + per }));
+  hit.n++;
   if (hits.size > 5000) {
-    for (const k of hits.keys()) if (!k.endsWith(`|${minute}`)) hits.delete(k);
+    for (const [k, h] of hits) if (h.until <= now) hits.delete(k);
   }
-  if (n > IP_LIMITS[kind]) return false;
-  if (env.RATE_LIMIT) {
+  if (hit.n > max) return false;
+  // Cloudflare's own limit counts per minute.
+  if (env.RATE_LIMIT && per === MINUTE) {
     try {
       const { success } = await env.RATE_LIMIT.limit({ key: `${kind}|${ip}` });
       if (!success) return false;
@@ -167,6 +174,7 @@ export default {
       const now = Date.now();
       const model = String(b.model || "").slice(0, 80), version = String(b.version || "").slice(0, 20);
       if (!dev) {
+        if (!(await allowed(env, request, "newdev"))) return tooMany();
         await env.FAZNET.put(`dev:${mac}`, JSON.stringify({ pin: h, model, version, created: now, seen: now }));
         return json({ ok: true, created: true });
       }
@@ -277,7 +285,9 @@ export default {
       // a report costs one write, and a device can cost at most REPORT_CAP.all writes a day.
       // Newest day first in KV listings: the key starts with an inverted timestamp. Kept for 30 days.
       const day = now - (now % 86400000);
-      const key = `rep:${String(9999999999999 - day).padStart(13, "0")}-${MAC_RE.test(mac) ? mac : "anon"}`;
+      // A MAC that was never registered could be made up, a new one for every report: those share one key and its cap.
+      const known = MAC_RE.test(mac) && (await env.FAZNET.get(`dev:${mac}`)) != null;
+      const key = `rep:${String(9999999999999 - day).padStart(13, "0")}-${known ? mac : "anon"}`;
       const stored = await env.FAZNET.get(key, "json");
       const today = Array.isArray(stored) ? stored : [];
       const full = today.length >= REPORT_CAP.all;

@@ -25,7 +25,9 @@ import com.faznet.tv.data.ChannelMemory
 import com.faznet.tv.data.ProblemLog
 import com.faznet.tv.data.Repository
 import com.faznet.tv.data.safeMessage
+import com.faznet.tv.player.EndedWatch
 import com.faznet.tv.player.ExoWatch
+import com.faznet.tv.player.FillingWatch
 import com.faznet.tv.player.HlsGuess
 import com.faznet.tv.player.OpeningErrorPolicy
 import com.faznet.tv.player.PlayerFactory
@@ -85,6 +87,10 @@ internal class LivePlayback(
 
     private val hls = HlsGuess()
     private var retries = 0
+    private val ended = EndedWatch()
+    private val filling = FillingWatch()
+    /** When this opening first played. */
+    private var playingSince = 0L
 
     private val exoWatch = ExoWatch(com.faznet.tv.BuildConfig.PLAYER_TRACE_WATCH)
     /** Written on the player's thread: the time of the last picture and the distance between the last two. */
@@ -105,7 +111,7 @@ internal class LivePlayback(
     private val retry = Runnable { startCurrent() }
 
     /** If a live stream stays stuck in buffering, re-open it at the live edge instead of freezing. */
-    private val stallWatchdog = Runnable {
+    private val stallWatchdog: Runnable = Runnable {
         if (player?.playbackState == Player.STATE_BUFFERING) {
             // Buffering with a full buffer and no network load: the data is there, the software decoder cannot turn
             // it into pictures fast enough (MX10 on SD channels: no dropped pictures, so softwareTooSlow never saw it).
@@ -120,6 +126,11 @@ internal class LivePlayback(
                 showReconnecting()
                 freshPlayer()
                 startCurrent()
+                return@Runnable
+            }
+            // Slow, but coming: let it fill. If it never gets there, hardWatch opens the channel again.
+            if (filling.stillFilling(player?.totalBufferedDuration ?: 0L, Throughput.msSinceLastBytes())) {
+                handler.postDelayed(stallWatchdog, FILLING_CHECK_MS)
                 return@Runnable
             }
             if (retries < MAX_RETRIES) {
@@ -230,13 +241,15 @@ internal class LivePlayback(
                         if (hls.ready()) channel?.let { StreamProbe.remember(it.url, StreamType.HLS) }
                         handler.removeCallbacks(stallWatchdog)
                         refusals.reset()
-                        opening = false
                         readyAt = SystemClock.elapsedRealtime()
+                        if (opening) playingSince = readyAt
+                        opening = false
                         exoWatch.onReady(readyAt)
                     }
                     Player.STATE_BUFFERING -> {
                         stallCount++
                         exoWatch.onNotReady()
+                        filling.start(p.totalBufferedDuration)
                         handler.removeCallbacks(stallWatchdog)
                         handler.postDelayed(stallWatchdog, STALL_TIMEOUT_MS)
                     }
@@ -244,17 +257,22 @@ internal class LivePlayback(
                         // A live stream should never "end": the server dropped us, reconnect. With a growing pause
                         // and a limit: a channel that ends at once used to open a new connection every second
                         // forever, which is what trips the provider's connection limit (HTTP 403). After the
-                        // limit hardWatch keeps re-opening it, 15 → 30 → 60 → 120 s apart.
+                        // limit hardWatch keeps re-opening it, at least 15 s apart. Counted apart from [retries], which
+                        // starts over whenever the channel plays: a clip of a second plays every time.
                         handler.removeCallbacks(retry)
-                        if (retries < MAX_RETRIES) {
-                            retries++
-                            problem("stream ended after ${(SystemClock.elapsedRealtime() - readyAt) / 1000} s")
-                            handler.postDelayed(retry, (1000L * retries).coerceAtMost(5000L))
+                        val played = if (opening) 0L else SystemClock.elapsedRealtime() - playingSince
+                        val pause = ended.onEnded(played)
+                        if (pause != null) {
+                            problem("stream ended after ${played / 1000} s")
+                            handler.postDelayed(retry, pause)
                         } else {
                             ui.spinner = false
                             ui.errorText = activity.getString(R.string.err_stream, "ENDED")
                             ui.errorShown = true
-                            channel?.let { ProblemLog.add(activity, it.name, "stream ended $MAX_RETRIES times") }
+                            // Said once: it goes on for as long as the channel is left open.
+                            if (ended.ends == EndedWatch.MAX_ENDS + 1) {
+                                channel?.let { ProblemLog.add(activity, it.name, "stream ended ${EndedWatch.MAX_ENDS} times") }
+                            }
                         }
                     }
                     else -> exoWatch.onNotReady()
@@ -343,6 +361,7 @@ internal class LivePlayback(
     private fun startCurrent() {
         refused = false
         opening = true
+        progressWatch.opened(SystemClock.elapsedRealtime())
         // A re-open long after the channel appeared is timed by itself.
         if (openAt == 0L) openAt = Perf.now()
         openCount++
@@ -536,7 +555,11 @@ internal class LivePlayback(
                 return
             }
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
-            PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> hls.failed()
+            PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> {
+                // Opened as HLS because it was remembered so, and it is not (any more).
+                if (!hls.forced) channel?.let { StreamProbe.forget(it.url) }
+                hls.failed()
+            }
             PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                 p.seekToDefaultPosition()
                 p.prepare()
@@ -613,6 +636,7 @@ internal class LivePlayback(
         channel = ch
         hls.reset()
         retries = 0
+        ended.reset()
         refusals.reset()
         lastLoadError = ""
         recoveries = 0
@@ -663,6 +687,7 @@ internal class LivePlayback(
                 p.playbackState == Player.STATE_IDLE || ui.errorShown)
         ) {
             retries = 0
+            ended.reset()
             refusals.reset()
             freshPlayer()
             startCurrent()
@@ -709,6 +734,7 @@ internal class LivePlayback(
 
     private companion object {
         const val STALL_TIMEOUT_MS = 8_000L
+        const val FILLING_CHECK_MS = 2_000L
         const val MAX_RETRIES = 5
         const val MAX_HIDDEN_MS = 9_000L
         const val MAX_RECOVERIES = 4

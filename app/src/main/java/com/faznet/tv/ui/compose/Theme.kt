@@ -136,7 +136,8 @@ fun FocusBox(
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val longFired = remember { BooleanArray(1) }
+    /** The OK that is down was pressed on this box, and has not been used as a long click. */
+    val pressed = remember { BooleanArray(1) }
     val tv = LocalTvMode.current
     Box(
         modifier
@@ -155,12 +156,12 @@ fun FocusBox(
                 ) return@onPreviewKeyEvent false
                 when (k.action) {
                     KeyEvent.ACTION_DOWN -> {
-                        if (k.repeatCount == 0) longFired[0] = false
-                        else if (!longFired[0] && onLongClick != null) { longFired[0] = true; onLongClick() }
+                        if (k.repeatCount == 0) pressed[0] = true
+                        else if (pressed[0] && onLongClick != null) { pressed[0] = false; onLongClick() }
                     }
                     KeyEvent.ACTION_UP -> {
-                        if (!longFired[0]) onClick()
-                        longFired[0] = false
+                        // A release alone is the end of a press on something that was here before this box.
+                        if (pressed[0]) { pressed[0] = false; onClick() }
                     }
                 }
                 true

@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.faznet.tv.R
 import kotlinx.coroutines.delay
 
-/** Glass: a deep blue-violet light (so the frosted panels show) fading into near-black. Start screen keeps its own graphite.
- * (was: tvOS soft graphite light from the top fading into black (the background of every screen). */
+/** Glass: a deep blue-violet light (so the frosted panels show) fading into near-black. The background of
+ * every screen but the start screen, which keeps its own graphite. */
 val ScreenBrush: Brush = Brush.verticalGradient(0f to Color(0xFF263556), 0.4f to Color(0xFF141A30), 1f to Color(0xFF05060C))
 
 /** The round back button at the top left of a screen. */

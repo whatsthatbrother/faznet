@@ -43,8 +43,10 @@ object RemoteSync {
                 resp.use { resp ->
                     if (!resp.isSuccessful) return@withContext Result.Error("HTTP ${resp.code}")
                     val arr = JSONObject(resp.body.string()).optJSONArray("playlists")
+                        // Not our server's answer: read as "no playlists", it would have removed them all.
+                        ?: return@withContext Result.Error("bad answer")
                     val list = ArrayList<Playlist>()
-                    if (arr != null) for (i in 0 until arr.length()) {
+                    for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
                         val rid = o.getLong("id")
                         val type = o.optString("type")
@@ -57,7 +59,7 @@ object RemoteSync {
                     }
                     val changed = repo.mergeRemote(list)
                     repo.lastSync = System.currentTimeMillis()
-                    Result.Ok(list.size, changed)
+                    Result.Ok(repo.playlists().count { it.isRemote }, changed)
                 }
             } catch (e: IOException) {
                 Result.Error(e.safeMessage())
